@@ -8,5 +8,8 @@
   <PropertyGroup>
     <ValheimDir>/workspace/dependencies/valheim-steam/valheim_Data/Managed</ValheimDir>
   </PropertyGroup>
-</Project>
 
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Hardship'">
+    <DefaultItemExcludes>$(DefaultItemExcludes);assets/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>
