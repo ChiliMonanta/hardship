@@ -447,6 +447,7 @@ public class Hardship : BaseUnityPlugin
             throw;
         }
 
+        CommandManager.Instance.AddConsoleCommand(new MissingPrefabCommand());
         Logger.LogInfo($"{PluginName} started.");
         Jotunn.Logger.LogInfo($"{PluginName} started through Jotunn.");
         LogConfiguration();
@@ -2065,6 +2066,176 @@ public class Hardship : BaseUnityPlugin
 
             return highestTerrain;
         }
+    }
+
+    #endregion
+
+    #region Missing prefab cleanup
+
+    private const string MissingPrefabRequestRpc = "Hardship_MissingPrefabRequest";
+    private const string MissingPrefabReplyRpc = "Hardship_MissingPrefabReply";
+    private const int MissingPrefabMaxPositions = 5;
+    private static readonly AccessTools.FieldRef<ZDOMan, Dictionary<ZDOID, ZDO>> ZdoObjectsById =
+        AccessTools.FieldRefAccess<ZDOMan, Dictionary<ZDOID, ZDO>>("m_objectsByID");
+
+    private sealed class MissingPrefabCommand : Jotunn.Entities.ConsoleCommand
+    {
+        public override string Name => "hardship_missing";
+
+        public override string Help =>
+            "List world objects whose prefab is unknown to the server; "
+            + "'hardship_missing remove <hash>' deletes them (admin only).";
+
+        public override void Run(string[] args)
+        {
+            if (ZNet.instance == null || ZRoutedRpc.instance == null)
+            {
+                PrintToConsole("Hardship: join a world first.");
+                return;
+            }
+
+            string action = "list";
+            int hash = 0;
+            if (args.Length > 0)
+            {
+                if (args.Length != 2
+                    || !args[0].Equals("remove", StringComparison.OrdinalIgnoreCase)
+                    || !int.TryParse(args[1], out hash)
+                    || hash == 0)
+                {
+                    PrintToConsole("Usage: hardship_missing [remove <hash>]");
+                    return;
+                }
+
+                action = "remove";
+            }
+
+            ZRoutedRpc.instance.InvokeRoutedRPC(MissingPrefabRequestRpc, action, hash);
+        }
+    }
+
+    [HarmonyPatch(typeof(Game), "Start")]
+    private static class MissingPrefabRpcPatch
+    {
+        [HarmonyPostfix]
+        private static void RegisterRpcs()
+        {
+            if (ZRoutedRpc.instance == null)
+            {
+                return;
+            }
+
+            ZRoutedRpc.instance.Register<string, int>(MissingPrefabRequestRpc, OnMissingPrefabRequest);
+            ZRoutedRpc.instance.Register<string>(MissingPrefabReplyRpc, OnMissingPrefabReply);
+        }
+    }
+
+    private static void OnMissingPrefabRequest(long sender, string action, int hash)
+    {
+        if (ZNet.instance == null || !ZNet.instance.IsServer())
+        {
+            return;
+        }
+
+        if (!IsAdminSender(sender))
+        {
+            ReplyMissingPrefab(sender, "Hardship: only admins can use hardship_missing.");
+            return;
+        }
+
+        if (ZDOMan.instance == null || ZNetScene.instance == null)
+        {
+            ReplyMissingPrefab(sender, "Hardship: the world is not ready.");
+            return;
+        }
+
+        var missing = new Dictionary<int, List<ZDO>>();
+        foreach (var zdo in ZdoObjectsById(ZDOMan.instance).Values)
+        {
+            int prefab = zdo.GetPrefab();
+            if (prefab == 0 || ZNetScene.instance.GetPrefab(prefab) != null)
+            {
+                continue;
+            }
+
+            if (!missing.TryGetValue(prefab, out var list))
+            {
+                missing[prefab] = list = new List<ZDO>();
+            }
+            list.Add(zdo);
+        }
+
+        if (action == "remove")
+        {
+            if (!missing.TryGetValue(hash, out var targets))
+            {
+                ReplyMissingPrefab(sender, $"Hardship: no objects with missing prefab hash {hash}.");
+                return;
+            }
+
+            long sessionId = ZDOMan.GetSessionID();
+            foreach (var zdo in targets)
+            {
+                zdo.SetOwner(sessionId);
+                ZDOMan.instance.DestroyZDO(zdo);
+            }
+
+            string removed = $"Hardship: removed {targets.Count} object(s) with missing prefab hash {hash}. "
+                + "The change is written to disk on the next world save.";
+            Jotunn.Logger.LogWarning(removed);
+            ReplyMissingPrefab(sender, removed);
+            return;
+        }
+
+        if (missing.Count == 0)
+        {
+            ReplyMissingPrefab(sender, "Hardship: no objects with missing prefabs found.");
+            return;
+        }
+
+        var report = new System.Text.StringBuilder();
+        report.Append($"Hardship: {missing.Values.Sum(list => list.Count)} object(s) with missing prefabs:");
+        foreach (var entry in missing.OrderByDescending(entry => entry.Value.Count))
+        {
+            var positions = entry.Value
+                .Take(MissingPrefabMaxPositions)
+                .Select(zdo => zdo.GetPosition())
+                .Select(position => $"({position.x:F0}, {position.y:F0}, {position.z:F0})");
+            report.Append($"\n  {entry.Key}: {entry.Value.Count} at {string.Join(", ", positions)}");
+            if (entry.Value.Count > MissingPrefabMaxPositions)
+            {
+                report.Append(", ...");
+            }
+        }
+        report.Append("\nRemove with: hardship_missing remove <hash>");
+        ReplyMissingPrefab(sender, report.ToString());
+    }
+
+    private static bool IsAdminSender(long sender)
+    {
+        if (sender == ZDOMan.GetSessionID())
+        {
+            return true;
+        }
+
+        var peer = ZNet.instance.GetPeer(sender);
+        return peer?.m_socket != null && ZNet.instance.IsAdmin(peer.m_socket.GetHostName());
+    }
+
+    private static void ReplyMissingPrefab(long target, string text)
+    {
+        ZRoutedRpc.instance.InvokeRoutedRPC(target, MissingPrefabReplyRpc, text);
+    }
+
+    private static void OnMissingPrefabReply(long sender, string text)
+    {
+        PrintToConsole(text);
+    }
+
+    private static void PrintToConsole(string text)
+    {
+        Jotunn.Logger.LogInfo(text);
+        global::Console.instance?.AddString(text);
     }
 
     #endregion
