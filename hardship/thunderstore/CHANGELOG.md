@@ -1,5 +1,6 @@
 ## v0.0.DEV
 
+- **Crude Bow Damage:** Fixed the Crude Bow damage setting never being applied (wrong prefab name); it now uses the configured `CrudeBowDamage` (default `14`).
 - **Missing Prefab Cleanup:** Added the admin console command `hardship_missing` to list, inspect, and remove world objects whose prefab no longer exists ("Missing prefab hash" spam).
 
 ## v0.0.16

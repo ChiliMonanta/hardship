@@ -22,7 +22,7 @@ To understand the modifications, we must analyze Valheim's vanilla health-to-dam
 | **WEAPON** | **Flint Knife** (`KnifeFlint`) | — | **12** | Slash/Pierce (4x Backstab) |
 | **WEAPON** | **Stone Axe** (`AxeStone`) | — | **15** | Slash (Chopping damage) |
 | **WEAPON** | **Flint Spear** (`SpearFlint`) | — | **20** | Pierce |
-| **WEAPON** | **Crude Bow** (`BowCrude`) | — | **22** | Pierce (+ Arrow's base damage) |
+| **WEAPON** | **Crude Bow** (`Bow`) | — | **22** | Pierce (+ Arrow's base damage) |
 | 🟩 **MEADOWS** | **Neck** | **5** | — | Vulnerable to Fire |
 | 🟩 **MEADOWS** | **Deer** | **10** | — | Flees immediately when startled |
 | 🟩 **MEADOWS** | **Boar** | **10** | — | Frightened by Fire |
