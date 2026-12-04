@@ -556,7 +556,7 @@ public class Hardship : BaseUnityPlugin
         SetWeaponDamage("KnifeFlint", flintKnifeDamage.Value);
         SetWeaponDamage("AxeStone", stoneAxeDamage.Value);
         SetWeaponDamage("SpearFlint", flintSpearDamage.Value);
-        SetWeaponDamage("BowCrude", crudeBowDamage.Value);
+        SetWeaponDamage("Bow", crudeBowDamage.Value);
         SetTorchRecipeCost();
         SetTorchHitsToBreak();
     }
@@ -628,7 +628,7 @@ public class Hardship : BaseUnityPlugin
                 damages.m_slash = damage;
                 break;
             case "SpearFlint":
-            case "BowCrude":
+            case "Bow":
                 damages.m_pierce = damage;
                 break;
         }
