@@ -2084,6 +2084,7 @@ public class Hardship : BaseUnityPlugin
 
         public override string Help =>
             "List world objects whose prefab is unknown to the server; "
+            + "'hardship_missing info <hash>' shows their saved data, "
             + "'hardship_missing remove <hash>' deletes them (admin only).";
 
         public override void Run(string[] args)
@@ -2098,16 +2099,15 @@ public class Hardship : BaseUnityPlugin
             int hash = 0;
             if (args.Length > 0)
             {
+                action = args[0].ToLowerInvariant();
                 if (args.Length != 2
-                    || !args[0].Equals("remove", StringComparison.OrdinalIgnoreCase)
+                    || (action != "remove" && action != "info")
                     || !int.TryParse(args[1], out hash)
                     || hash == 0)
                 {
-                    PrintToConsole("Usage: hardship_missing [remove <hash>]");
+                    PrintToConsole("Usage: hardship_missing [info <hash> | remove <hash>]");
                     return;
                 }
-
-                action = "remove";
             }
 
             ZRoutedRpc.instance.InvokeRoutedRPC(MissingPrefabRequestRpc, action, hash);
@@ -2165,6 +2165,18 @@ public class Hardship : BaseUnityPlugin
             list.Add(zdo);
         }
 
+        if (action == "info")
+        {
+            if (!missing.TryGetValue(hash, out var infoTargets))
+            {
+                ReplyMissingPrefab(sender, $"Hardship: no objects with missing prefab hash {hash}.");
+                return;
+            }
+
+            ReplyMissingPrefab(sender, DescribeMissingPrefabObjects(hash, infoTargets));
+            return;
+        }
+
         if (action == "remove")
         {
             if (!missing.TryGetValue(hash, out var targets))
@@ -2207,8 +2219,110 @@ public class Hardship : BaseUnityPlugin
                 report.Append(", ...");
             }
         }
-        report.Append("\nRemove with: hardship_missing remove <hash>");
+        report.Append("\nInspect with 'hardship_missing info <hash>', remove with 'hardship_missing remove <hash>'.");
         ReplyMissingPrefab(sender, report.ToString());
+    }
+
+    private const int MissingPrefabInfoSamples = 3;
+    private const int MissingPrefabInfoMaxStringLength = 80;
+    private static Dictionary<int, string> zdoKeyNames;
+
+    private static string DescribeMissingPrefabObjects(int hash, List<ZDO> zdos)
+    {
+        var keyCounts = new Dictionary<string, int>();
+        foreach (var zdo in zdos)
+        {
+            foreach (var key in GetZdoValues(zdo.m_uid).Select(entry => entry.Key).Distinct())
+            {
+                keyCounts[key] = keyCounts.TryGetValue(key, out int count) ? count + 1 : 1;
+            }
+        }
+
+        var report = new System.Text.StringBuilder();
+        report.Append($"Hardship: {zdos.Count} object(s) with missing prefab hash {hash}.");
+        report.Append("\nSaved keys (objects having each key): ");
+        report.Append(keyCounts.Count == 0
+            ? "<none>"
+            : string.Join(", ", keyCounts
+                .OrderByDescending(entry => entry.Value)
+                .Select(entry => $"{entry.Key} ({entry.Value})")));
+
+        foreach (var zdo in zdos.Take(MissingPrefabInfoSamples))
+        {
+            var position = zdo.GetPosition();
+            report.Append($"\nObject {zdo.m_uid} at ({position.x:F1}, {position.y:F1}, {position.z:F1}), "
+                + $"rotation {zdo.GetRotation().eulerAngles.y:F0}°, persistent={zdo.Persistent}:");
+            foreach (var entry in GetZdoValues(zdo.m_uid))
+            {
+                report.Append($"\n    {entry.Key} = {entry.Value}");
+            }
+        }
+
+        return report.ToString();
+    }
+
+    private static List<KeyValuePair<string, string>> GetZdoValues(ZDOID id)
+    {
+        var values = new List<KeyValuePair<string, string>>();
+        AppendZdoValues<float>(values, "s_floats", id, value => value.ToString("0.###"));
+        AppendZdoValues<int>(values, "s_ints", id, value => value.ToString());
+        AppendZdoValues<long>(values, "s_longs", id, value => value.ToString());
+        AppendZdoValues<string>(values, "s_strings", id, FormatZdoString);
+        AppendZdoValues<Vector3>(values, "s_vec3", id, value => value.ToString("F1"));
+        AppendZdoValues<Quaternion>(values, "s_quats", id, value => value.eulerAngles.ToString("F0"));
+        AppendZdoValues<byte[]>(values, "s_byteArrays", id, value => $"<{value?.Length ?? 0} bytes>");
+        return values;
+    }
+
+    private static void AppendZdoValues<T>(
+        List<KeyValuePair<string, string>> values,
+        string fieldName,
+        ZDOID id,
+        Func<T, string> format)
+    {
+        if (AccessTools.Field(typeof(ZDOExtraData), fieldName)?.GetValue(null)
+                is not Dictionary<ZDOID, BinarySearchDictionary<int, T>> all
+            || !all.TryGetValue(id, out var entries))
+        {
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            values.Add(new KeyValuePair<string, string>(GetZdoKeyName(entry.Key), format(entry.Value)));
+        }
+    }
+
+    private static string FormatZdoString(string value)
+    {
+        if (value == null)
+        {
+            return "<null>";
+        }
+
+        return value.Length <= MissingPrefabInfoMaxStringLength
+            ? $"\"{value}\""
+            : $"\"{value.Substring(0, MissingPrefabInfoMaxStringLength)}...\" ({value.Length} chars)";
+    }
+
+    private static string GetZdoKeyName(int keyHash)
+    {
+        if (zdoKeyNames == null)
+        {
+            zdoKeyNames = new Dictionary<int, string>();
+            foreach (var field in typeof(ZDOVars).GetFields(
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+            {
+                if (field.FieldType == typeof(int) && field.GetValue(null) is int value)
+                {
+                    zdoKeyNames[value] = field.Name.StartsWith("s_", StringComparison.Ordinal)
+                        ? field.Name.Substring(2)
+                        : field.Name;
+                }
+            }
+        }
+
+        return zdoKeyNames.TryGetValue(keyHash, out var name) ? name : keyHash.ToString();
     }
 
     private static bool IsAdminSender(long sender)

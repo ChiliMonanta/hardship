@@ -37,7 +37,7 @@ your resources carefully, and prepare for storms before they find you exposed.
 - **Storm Ship Damage:** Ships take configurable damage only in configured storm environments and when wind reaches the configured threshold, but are protected in shallow water.
 - **Weapon Balance:** Early-game weapon damage can be adjusted at runtime through the configuration.
 - **Torch Recipe & Durability:** Torch crafting cost and the number of melee hits before it breaks can be adjusted at runtime through the configuration.
-- **Missing Prefab Cleanup:** Admins can run `hardship_missing` in the F5 console to list world objects left behind by removed mods ("Missing prefab hash"), and `hardship_missing remove <hash>` to delete them.
+- **Missing Prefab Cleanup:** Admins can run `hardship_missing` in the F5 console to list world objects left behind by removed mods ("Missing prefab hash"), `hardship_missing info <hash>` to inspect their saved data, and `hardship_missing remove <hash>` to delete them.
 - **Early Axe Progression:** Recipes requiring Curious or Mysterious Axe Heads are removed, keeping Birch, Oak, and Ancient Trees behind later progression.
 
 ## Installation
