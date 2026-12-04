@@ -31,6 +31,7 @@ Download and follow releases on [Thunderstore](https://thunderstore.io/c/valheim
 - **Weapon Balance:** Club, Flint Knife, Stone Axe, Flint Spear, and Crude Bow damage can be adjusted at runtime through the `Weapon Balance` configuration section.
 - **Torch Recipe & Durability:** Torch crafting cost and the number of melee hits before it breaks can be adjusted at runtime through the `Weapon Balance` configuration section.
 - **Early Axe Progression:** Recipes requiring Curious or Mysterious Axe Heads are removed, keeping Birch, Oak, and Ancient Trees behind later progression.
+- **Missing Prefab Cleanup:** Admin console command `hardship_missing` asks the server to list saved world objects whose prefab hash is unknown to the server (typically left behind by removed mods and logged as `Missing prefab hash`), with count and up to 5 positions per hash. `hardship_missing remove <hash>` makes the server take ownership of and destroy every object with that hash; the change is persisted on the next world save. Works on dedicated servers (sender must be in `adminlist.txt`) and in single player.
 - **Server Synchronization:** Jötunn-managed server-to-client config synchronization and version enforcement.
 
 The generated BepInEx configuration can be adjusted in:
